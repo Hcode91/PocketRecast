@@ -2,18 +2,16 @@
 
 Tools for turning PS4 games you own into native Android builds.
 
-PS4 games are built in very different ways, so PocketRecast has one route per kind of game and
-shares what they have in common:
-
-| Route | Games | How |
-|---|---|---|
-| `engines/unity` | Unity games built with IL2CPP | Recover the content and the code structure from the game, rewrite the game's own scripts in C#, build with the matching Unity version for Android |
-| static recompiler (planned) | Other engines and custom C++ | Translate x86-64 to ARM64 ahead of time, with native versions of the PS4 libraries and GPU |
+Everything is generated **on the player's phone from their own dump**: the converter translates
+the game's x86-64 code straight to ARM64 ahead of time and runs it with native versions of the
+PS4 libraries and GPU. Individual functions can then be rewritten as readable code that is
+checked to behave bit for bit like the original. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Layout
 
 - `tools/` – shared tools that read PS4 game files (SELF/PRX to ELF, IL2CPP metadata inventory, …)
-- `engines/unity/` – the Unity route: project template and Android build
+- `engines/unity/` – Unity-specific helpers (IL2CPP metadata, engine conventions)
+- `docs/` – design and plan
 - `games/<title id>/` – per-game settings and notes
 
 This repository contains only PocketRecast's own code. It never contains game files, game assets
@@ -25,4 +23,5 @@ outside this public repository.
 ```
 python3 tools/self2elf.py eboot.bin eboot.elf
 python3 tools/il2cpp_inventory.py global-metadata.dat
+python3 tools/function_inventory.py eboot.elf
 ```
