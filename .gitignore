@@ -1,0 +1,15 @@
+# Never commit game files: players supply their own copies.
+*.pkg
+*.bin
+*.prx
+*.sprx
+*.elf
+*.dat
+*.unity3d
+*.assets
+*.resS
+*.resource
+*.bank
+games/*/input/
+work/
+__pycache__/
