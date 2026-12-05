@@ -73,9 +73,16 @@ and bug fixes that are impractical to do on translated machine code.
 
 1. **Inventory** – `tools/function_inventory.py` (done) and a combined report per game:
    modules, functions, imports, IL2CPP methods.
-2. **Translator prototype** – translate one small module (PS4Util, 9 functions) ahead of time
-   and run it through the PocketOberon core in place of the just-in-time path.
+2. **Translator prototype** – done in PocketOberon (patch `0015-aot-code-caches.patch`). Rather
+   than a new translator, it uses FEX's own code cache format: the core registers every PS4
+   module with FEX, translates all functions from the unwind tables into cache files on the
+   phone, and maps them back in when playing (pages relocated on first use, just-in-time
+   fallback for the rest). Covers every module at once, not just PS4Util.
+   `tests/aot_roundtrip.cpp` checks the round trip: translate at one address, load at another,
+   run, compare.
 3. **Coverage on Have a Nice Death** – translate every module and record how often the game
    falls back to the just-in-time translator.
+   Each play session writes the blocks it still had to translate to `codemap-*.bin` next to the
+   caches; their size is the fallback count, and the next translate run includes them.
 4. **Converter app** – pick a dump folder, convert with progress, then launch.
 5. **Rewrite harness** – side-by-side checking for one function.
