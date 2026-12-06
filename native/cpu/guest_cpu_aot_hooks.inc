@@ -66,6 +66,7 @@ uint64_t HashBytes(const unsigned char* p, uint64_t n) {   // the tool's hash: F
 }
 bool BytesHash(uint64_t vaddr, uint64_t end, uint64_t hash) {
     if (end <= vaddr || end > E.size) return false;
+    if (!IsReadable(E.base + vaddr, E.base + end)) return false;  // PocketRecast: a unit reaching into an unmapped gap
     return HashBytes(reinterpret_cast<const unsigned char*>(E.base + vaddr), end - vaddr) == hash;
 }
 

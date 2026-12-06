@@ -612,6 +612,33 @@ uint64_t UnitEnd(uint64_t i) {
     return i + 1 < E.count ? E.units[i + 1].vaddr : E.text_end;
 }
 
+// PocketRecast: the readable address ranges of this process (/proc/self/maps, merged), so the check below skips a unit that
+// reaches into an unmapped gap of the image (another game's pseudo-function decoded past the end of its executable
+// segment: CUSA53327 faulted at image +0x57c5000, between its code and its RELRO segment). Such a unit counts as patched.
+std::vector<std::pair<uintptr_t, uintptr_t>> ReadableRanges() {
+    std::vector<std::pair<uintptr_t, uintptr_t>> out;
+    if (FILE* f = std::fopen("/proc/self/maps", "r")) {
+        char line[512];
+        while (std::fgets(line, sizeof line, f)) {
+            unsigned long long lo = 0, hi = 0;
+            char perms[8] = {};
+            if (std::sscanf(line, "%llx-%llx %7s", &lo, &hi, perms) != 3 || perms[0] != 'r') continue;
+            if (!out.empty() && out.back().second == lo) out.back().second = hi;
+            else out.emplace_back(lo, hi);
+        }
+        std::fclose(f);
+    }
+    return out;
+}
+std::vector<std::pair<uintptr_t, uintptr_t>> g_readable;  // filled by PrepareImage before the start-up check
+bool IsReadable(uintptr_t a, uintptr_t b) {
+    if (g_readable.empty()) return true;  // no /proc: as upstream
+    auto it = std::upper_bound(g_readable.begin(), g_readable.end(), a, [](uintptr_t v, const std::pair<uintptr_t, uintptr_t>& r) { return v < r.first; });
+    if (it == g_readable.begin()) return false;
+    --it;
+    return a >= it->first && b <= it->second;
+}
+
 #include "guest_cpu_aot_hooks.inc"  // patch variants and native hook slots (docs/RECOMP_ABI.md)
 
 void MarkDirty(uintptr_t address, size_t size) {
@@ -645,13 +672,15 @@ uint64_t Fnv(const unsigned char* p, uint64_t n) {
 void PrepareImage() {
     if (!E.base) Fatal("no guest image was registered; native code cannot run");
     const auto t0 = std::chrono::steady_clock::now();
-    uint64_t bad = 0;
+    uint64_t bad = 0, unmapped = 0;
     std::vector<uint64_t> bad_units;
+    g_readable = ReadableRanges();
     for (uint64_t i = 0; i < E.count; ++i) {
         // bbr_unit_ehash: the unit's exact bytes [vaddr, bbr_unit_end) (no false positives from a patched neighbour); older
         // tools: [vaddr, next unit).
         const uint64_t lo = E.units[i].vaddr, hi = E.ehashes ? UnitEnd(i) : (i + 1 < E.count ? E.units[i + 1].vaddr : E.text_end);
         if (hi > E.size || lo >= hi) { ++bad; bad_units.push_back(i); continue; }
+        if (!IsReadable(E.base + lo, E.base + hi)) { ++bad; ++unmapped; bad_units.push_back(i); continue; }
         if (Fnv(reinterpret_cast<const unsigned char*>(E.base + lo), hi - lo) != (E.ehashes ? E.ehashes[i] : E.hashes[i])) { ++bad; bad_units.push_back(i); }
     }
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -666,6 +695,7 @@ void PrepareImage() {
     }
     std::printf("AOT: image checked in %.0f ms: %llu units; %llu differ (patched or hooked), %llu units with their functions' other units "
                 "have no native code\n", ms, (unsigned long long)E.count, (unsigned long long)bad, (unsigned long long)E.dirty_count.load());
+    if (unmapped) std::printf("AOT: %llu units reach into unmapped parts of the image (skipped, counted as differing)\n", (unsigned long long)unmapped);
     if (std::getenv("BB_AOT_DEBUG"))
         for (uint64_t i : bad_units) std::printf("AOT:   patched unit +%#llx\n", (unsigned long long)E.units[i].vaddr);
     E.ready = true;
