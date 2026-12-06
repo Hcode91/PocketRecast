@@ -25,6 +25,9 @@ J=${BB_JOBS:-$(host_jobs)}
 [[ -f $prefix/.done-openssl && -x $root/host-tools/bin/protoc && -f $prefix/share/cacert.pem ]] \
     || { echo "No online-module deps (OpenSSL, protobuf, CA bundle) in $prefix (tools/android/build_bionic_deps.sh)" >&2; exit 1; }
 [[ -d $headers/share/cmake/magic_enum ]] || { echo "No header-only packages in $headers" >&2; exit 1; }
+# PocketRecast: the Boost version found in $headers (upstream expected exactly 1.92.0).
+boost_version=${BB_BOOST_VERSION:-$(cd "$headers/lib/cmake" 2>/dev/null && ls -d Boost-* 2>/dev/null | sed 's/^Boost-//' | sort -V | tail -1)}
+[[ -n $boost_version ]] || { echo "No Boost CMake package in $headers/lib/cmake" >&2; exit 1; }
 mkdir -p "$out"
 ndk_cmake=(-DCMAKE_TOOLCHAIN_FILE="$toolchain" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$api -DANDROID_STL=c++_shared)
 # This port's changes to FSR-Vulkan (gpu/patches/fsr-vulkan), applied once, as build.sh does.
@@ -54,8 +57,8 @@ if [[ ! -f $out/gpu/build.ninja ]]; then
         -Dmagic_enum_DIR="$headers/share/cmake/magic_enum" \
         -Dtsl-robin-map_DIR="$headers/share/cmake/tsl-robin-map" \
         -DVulkanMemoryAllocator_DIR="$headers/share/cmake/VulkanMemoryAllocator" \
-        -DBoost_DIR="$headers/lib/cmake/Boost-1.92.0" \
-        -Dboost_headers_DIR="$headers/lib/cmake/boost_headers-1.92.0" >/dev/null
+        -DBoost_DIR="$headers/lib/cmake/Boost-$boost_version" \
+        -Dboost_headers_DIR="$headers/lib/cmake/boost_headers-$boost_version" >/dev/null
 fi
 # The online module's options (an existing build directory picks them up here): its static dependencies are in
 # the prefix, and the protoc that generates the shadNet protocol runs on this PC (the same version as the library).

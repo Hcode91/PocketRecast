@@ -22,12 +22,15 @@ ndk_llvm() {
 
 # The default number of parallel jobs (BB_JOBS overrides it).
 host_jobs() {
-    if [[ $host_os == Darwin ]]; then sysctl -n hw.ncpu; else echo 22; fi
+    # PocketRecast: on CI (GitHub Actions) use every core the runner has.
+    if [[ -n ${CI:-} ]]; then nproc; elif [[ $host_os == Darwin ]]; then sysctl -n hw.ncpu; else echo 22; fi
 }
 
 # run <command...>: a long build step at low priority, off the first two cores where taskset exists.
 run() {
-    if command -v taskset >/dev/null 2>&1; then taskset -c 2-23 nice -n 19 "$@"; else nice -n 19 "$@"; fi
+    # PocketRecast: no CPU pinning on CI, where the runner has only a few cores.
+    if [[ -n ${CI:-} ]]; then "$@"
+    elif command -v taskset >/dev/null 2>&1; then taskset -c 2-23 nice -n 19 "$@"; else nice -n 19 "$@"; fi
 }
 
 # sed_inplace <sed args...> <file>: sed -i for GNU and BSD sed alike.

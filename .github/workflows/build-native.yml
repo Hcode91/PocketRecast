@@ -1,0 +1,72 @@
+# Builds the imported native code (native/, from Bloodborne-Android) unchanged on Linux, plus a
+# development APK of its app. No game files are used or produced: the release APK needs the
+# user's own game (build_release_runtime.py), so it is not built here.
+name: Build native
+
+on:
+  push:
+    paths: ['native/**', '.github/workflows/build-native.yml', '.gitmodules']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    defaults:
+      run:
+        working-directory: native
+    env:
+      BB_ANDROID_SDK: /usr/local/lib/android/sdk
+      BB_SKIP_MAKO: 1   # MAKO-FG model is CC BY-NC: left out of PocketRecast builds
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Free disk space
+        working-directory: /
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+
+      - name: Set up SDK, NDK and header packages
+        run: bash tools/android/ci/setup_linux.sh
+
+      - name: Cache Bionic dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/.local-deps/android/bionic-prefix
+            native/.local-deps/android/host-tools
+          key: bionic-deps-${{ hashFiles('native/tools/android/build_bionic_deps.sh') }}
+
+      - name: Build Bionic dependencies
+        run: |
+          if [[ -f .local-deps/android/bionic-prefix/.done-ffmpeg && -f .local-deps/android/bionic-prefix/.done-openssl ]]; then
+            echo "Cached"
+          else
+            bash tools/android/build_bionic_deps.sh
+          fi
+
+      - name: Build native runtime (cpu, gpu, probe, prepare, bloodframe, pkg tool)
+        run: bash tools/android/build_bionic.sh
+
+      - name: Build development APK
+        run: bash tools/android/build_frontend.sh
+
+      - name: Pack native outputs
+        if: always()
+        run: |
+          mkdir -p ../dist
+          [[ -d out/bionic ]] && tar -C out -czf ../dist/native-bionic.tar.gz bionic/bin bionic/lib || true
+          [[ -f out/thor/frontend/Bloodborne-Thor.apk ]] && cp out/thor/frontend/Bloodborne-Thor.apk ../dist/PocketRecast-native-dev.apk || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pocketrecast-native
+          path: dist/
+          if-no-files-found: warn

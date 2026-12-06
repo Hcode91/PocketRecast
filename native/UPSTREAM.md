@@ -30,3 +30,9 @@ Because the recompiler is GPL-3.0-or-later, PocketRecast as a whole is distribut
 
 Nothing here contains code or data from any game. Native code for a game is generated on the
 player's device from their own files and never stored in this repository.
+
+## PocketRecast changes to the imported code
+
+- tools/android/host.sh: on CI, use all runner cores and no CPU pinning.
+- tools/android/build_bionic.sh: use the Boost version found in the header packages instead of exactly 1.92.0.
+- tools/android/ci/setup_linux.sh (new): the Linux/GitHub Actions equivalent of tools/android/macos/setup.sh.
