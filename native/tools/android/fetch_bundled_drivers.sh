@@ -30,7 +30,10 @@ for entry in "${files[@]}"; do
     fi
     rm -f "$file"
     echo "fetch   $name"
-    curl -sfL --retry 3 -o "$file.part" "$url" || { rm -f "$file.part"; echo "Cannot download $url" >&2; exit 1; }
+    # PocketRecast: the licence text comes from the repo (tools/android/ci/GPL-3.0.txt, the same bytes): gnu.org often
+    # refuses CI downloads.
+    if [[ $name == GPL-3.0.txt && -f $(dirname "$0")/ci/GPL-3.0.txt ]]; then cp "$(dirname "$0")/ci/GPL-3.0.txt" "$file.part"
+    else curl -sfL --retry 3 -o "$file.part" "$url" || { rm -f "$file.part"; echo "Cannot download $url" >&2; exit 1; }; fi
     if ! echo "$sha  $file.part" | sha256sum -c --quiet - 2>/dev/null; then
         echo "sha256 mismatch for $name from $url (expected $sha, got $(sha256sum "$file.part" | cut -d' ' -f1))" >&2
         rm -f "$file.part"; exit 1
