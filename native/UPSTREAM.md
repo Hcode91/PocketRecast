@@ -49,3 +49,4 @@ player's device from their own files and never stored in this repository.
 - tools/android/prepare (bb-prepare): writes data/extra-entries-v2.txt (data pointers to function starts the Rebuild Tool's
   discovery may miss); the app passes it and past misses (logs/aot-misses.log) as --extra-entries for another game.
 - cpu/guest_cpu_aot.cpp: the start-up check skips units that reach into unmapped parts of the image.
+- tools/android/prepare: granular-v1.txt (switch jumps through relative jump tables), passed as --granular-funcs with past misses.

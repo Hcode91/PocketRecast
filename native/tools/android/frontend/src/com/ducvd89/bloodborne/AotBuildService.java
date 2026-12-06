@@ -281,9 +281,10 @@ public final class AotBuildService extends Service {
         if (generic) { variants = new File(files, "tmp/no-variants"); FsUtil.deleteTree(variants); variants.mkdirs(); }
         // PocketRecast: another game also gets bb-prepare's possible function entries and every entry its runs reported missing.
         String extra = generic ? extraEntries(base, log) : null;
+        String granular = generic ? combined(base, "data/granular-v1.txt", "data/granular-all.txt", log, "granular functions: switch jumps") : null;
         List<String> cmd = AotBuild.command(program.getPath(), NativeCpu.bootImage(base).getPath(), gameCopy.getPath(),
             new File(recomp, "bundle").getPath(), variants.getPath(), work.getPath(), jobs, keepWork,
-            generic || RecompAssets.manifest(recomp) == null ? null : RecompAssets.manifest(recomp).getPath(), extra);
+            generic || RecompAssets.manifest(recomp) == null ? null : RecompAssets.manifest(recomp).getPath(), extra, granular);
         say(log, String.join(" ", cmd) + (resuming ? "  (resuming: " + AotBuild.shardsDone(work) + " shards)" : ""));
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(work).redirectErrorStream(true);
         Map<String, String> env = pb.environment(); env.clear();
@@ -350,11 +351,15 @@ public final class AotBuildService extends Service {
     /** PocketRecast: data/extra-entries.txt (bb-prepare) and the "miss" lines of logs/aot-misses.log, in one file for --extra-entries
      *  (the misses log is appended by every run of the game, so each miss stays an entry of later builds). Null when there is neither. */
     private String extraEntries(File base, PrintWriter log) {
-        File out = new File(base, "data/extra-entries-all.txt");
+        return combined(base, "data/extra-entries-v3.txt", "data/extra-entries-all.txt", log, "extra entries: bb-prepare's possible entries");
+    }
+    /** PocketRecast: bb-prepare's list plus the "miss" lines of logs/aot-misses.log, in one file for the tool. */
+    private String combined(File base, String listPath, String outPath, PrintWriter log, String what) {
+        File out = new File(base, outPath);
         StringBuilder text = new StringBuilder();
         int misses = 0;
         try {
-            File possible = new File(base, "data/extra-entries-v3.txt");
+            File possible = new File(base, listPath);
             if (possible.isFile()) text.append(new String(java.nio.file.Files.readAllBytes(possible.toPath()), StandardCharsets.UTF_8));
             File missLog = new File(base, "logs/aot-misses.log");
             if (missLog.isFile())
@@ -362,7 +367,7 @@ public final class AotBuildService extends Service {
                     if (line.startsWith("miss ")) { text.append(line).append('\n'); misses++; }
             if (text.length() == 0) return null;
             java.nio.file.Files.write(out.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
-            say(log, "extra entries: bb-prepare's possible entries and " + misses + " reported misses");
+            say(log, what + " and " + misses + " reported misses");
             return out.getPath();
         } catch (IOException e) {
             say(log, "extra entries not used: " + e.getMessage());

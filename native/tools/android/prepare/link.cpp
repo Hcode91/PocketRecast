@@ -282,6 +282,38 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
         std::printf("Possible function entries: %zu (extra-entries-v3.txt)\n", entries.size());
     }
 
+    // PocketRecast: granular-v1.txt, the sites of switch jumps through relative jump tables (lea REG,[rip+table];
+    // movsxd DST,[REG+IDX*4]; add; jmp DST), anywhere in the eboot's code. The Rebuild Tool resolves none of them for
+    // CUSA53327 ("0 jump tables") and makes granular only the functions its lifter saw (CUSA53327 stopped at +0x226ea, a
+    // case of a switch in a pseudo-function). The app passes the file as --granular-funcs: the functions holding these
+    // addresses can be entered at every instruction.
+    {
+        std::vector<u64> sites;
+        for (auto& sg : boot.segments) {
+            if (!(sg[2] & 1)) continue;
+            const u64 lo = sg[0], hi = std::min<u64>(sg[0] + sg[1], image.size());
+            for (u64 p = lo + 8; p + 4 <= hi; ++p) {
+                const u8 rex = image[p], op = image[p + 1], modrm = image[p + 2], sib = image[p + 3];
+                if (rex < 0x48 || rex > 0x4f || op != 0x63 || (modrm & 0xc7) != 0x04 || (sib >> 6) != 2) continue;
+                const unsigned base = (sib & 7) | ((rex & 1) << 3);
+                for (u64 q = p - 1; q + 48 > p && q > lo; --q) {
+                    if ((image[q] == 0x48 || image[q] == 0x4c) && image[q + 1] == 0x8d && (image[q + 2] & 0xc7) == 0x05 &&
+                        ((((image[q + 2] >> 3) & 7) | (((image[q] >> 2) & 1) << 3)) == base)) {
+                        sites.push_back(p);
+                        break;
+                    }
+                }
+            }
+        }
+        std::string text = "# PocketRecast: switch jumps through relative jump tables in the eboot (bb-prepare)\n";
+        char line[32];
+        for (u64 a : sites) { std::snprintf(line, sizeof line, "%llx\n", (unsigned long long)a); text += line; }
+        OutFile out_g(path_join(out_dir, "granular-v1.txt"));
+        out_g.write(text.data(), text.size());
+        out_g.close();
+        std::printf("Switch jumps through jump tables: %zu (granular-v1.txt)\n", sites.size());
+    }
+
     std::string summary;
     for (auto& t : table) {
         if (!summary.empty()) summary += ", ";
