@@ -1,0 +1,16 @@
+[submodule "native/gpu/third_party/fsr-vulkan"]
+	path = native/gpu/third_party/fsr-vulkan
+	url = https://github.com/FireBurn/FSR-Vulkan.git
+[submodule "native/gpu/third_party/imgui"]
+	path = native/gpu/third_party/imgui
+	url = https://github.com/ocornut/imgui.git
+[submodule "native/third_party/LibAtrac9"]
+	path = native/third_party/LibAtrac9
+	url = https://github.com/Thealexbarney/LibAtrac9.git
+# FEX for the recompiler: fetched by native/tools/recomp/fetch-fex.sh at its pinned commit
+# (FEX's own submodules are large test data the tool does not use).
+[submodule "native/tools/recomp/third_party/FEX"]
+	path = native/tools/recomp/third_party/FEX
+	url = https://github.com/FEX-Emu/FEX.git
+	update = none
+	shallow = true
