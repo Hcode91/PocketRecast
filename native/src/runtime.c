@@ -26,18 +26,26 @@ static _Atomic size_t memory_calls;
 static struct { const void *data; uint64_t filesz, memsz; } tls_modules[TLS_MODULES];
 static _Thread_local unsigned char *tls_blocks[TLS_MODULES];
 static void *process_param;
+/* PocketRecast: the game image's address range (probe.c), to check pointers read from the game's data. */
+uintptr_t runtime_image_lo, runtime_image_hi;
 void runtime_set_procparam(void *param) {
     process_param=param;
     /* bbport: the game's libc heap settings (SceProcParam +0x30: SceLibcParam; its +0x10.. pointers to
      * the heap size, delayed and extended allocation flags, initial size). */
     const uint64_t *p=(const uint64_t *)param;
     if (!p || p[0]<0x38 || !p[6]) return;
+    if (p[6]<runtime_image_lo || p[6]>=runtime_image_hi) { printf("Runtime: libc param at %#llx (outside the image)\n",(unsigned long long)p[6]); return; }
     const uint64_t *libc=(const uint64_t *)p[6];
     printf("Runtime: libc param size %#llx, entries %u", (unsigned long long)libc[0], (unsigned)libc[1]);
     static const char *names[]={"heap size","delayed alloc","extended alloc","initial size"};
     for (int i=0;i<4 && (uint64_t)(2+i)*8<libc[0];++i) {
         const void *field=(const void *)libc[2+i];
         if (!field) { printf(", %s -",names[i]); continue; }
+        /* PocketRecast: other games' SceLibcParam can hold values here, not pointers into the image (0x100000001
+         * in CUSA53327): only follow addresses inside the game's image. */
+        if ((uintptr_t)field<runtime_image_lo || (uintptr_t)field>=runtime_image_hi) {
+            printf(", field %d %#llx",2+i,(unsigned long long)(uintptr_t)field); continue;
+        }
         if (i==0 || i==3) printf(", %s %#llx",names[i],(unsigned long long)*(const uint64_t *)field);
         else printf(", %s %u",names[i],*(const uint32_t *)field);
     }

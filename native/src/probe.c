@@ -1006,6 +1006,8 @@ int main(int argc, char **argv) {
         }
         runtime_set_main_tls(image+main_tls[0],main_tls[1],main_tls[2],main_tls[3]);
         runtime_thread_attach_main();
+        { extern uintptr_t runtime_image_lo, runtime_image_hi;
+          runtime_image_lo=(uintptr_t)image; runtime_image_hi=(uintptr_t)image+size; }
         runtime_set_procparam(image+procparam);
         /* Dependencies start in link order (libc first), as the PS4 dynamic linker does. */
         for (uint64_t m=0;m<module_count;++m) {
