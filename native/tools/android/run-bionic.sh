@@ -481,7 +481,9 @@ if [ "${1:-game}" = game ]; then
     [ "${BB_GENERIC:-0}" = 1 ] && parts="$base/no-patch-parts" && echo "Generic game: no Bloodborne patches"
     [ "${BB_GENERIC:-0}" = 1 ] || [ -d "$parts" ] || { echo "The patches are missing: $parts" >&2; exit 2; }
     patch_args=
-    if [ -n "$render" ]; then
+    if [ "${BB_GENERIC:-0}" = 1 ]; then
+        : # PocketRecast: another game has no scene size or heap patch (the rest below only adds files that exist)
+    elif [ -n "$render" ]; then
         [ -f "$parts/res-scene.bin" ] || { echo "The scene size patch is missing: $parts/res-scene.bin" >&2; exit 2; }
         # The patch holds a 1280x720 scene: libbbgpu writes the real size (BB_RENDER_RES) into it at load.
         patch_args="--patches $parts/res-scene.bin"
