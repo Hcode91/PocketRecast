@@ -8,7 +8,7 @@ root=$PWD
 
 echo "== Ubuntu packages"
 sudo apt-get update -q
-sudo apt-get install -y -q ninja-build pkg-config glslang-tools libboost-dev robin-map-dev python3-pil ripgrep unzip \
+sudo apt-get install -y -q ninja-build pkg-config glslang-tools robin-map-dev python3-pil ripgrep unzip \
     xz-utils >/dev/null
 
 echo "== Android SDK in $BB_ANDROID_SDK"
@@ -22,13 +22,19 @@ mkdir -p .local-deps/android
 echo "== Header-only packages in .local-deps/root/usr"
 headers=$root/.local-deps/root/usr
 mkdir -p "$headers/include" "$headers/share/cmake" "$headers/lib/cmake"
-arch_lib=/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)
-ln -sfn /usr/include/boost "$headers/include/boost"
-# Ubuntu's Boost CMake files find the headers four folders up from themselves (lib/<multiarch>/cmake/X),
-# which from the links below is .local-deps/root/include, so the headers are linked there as well.
-mkdir -p "$root/.local-deps/root/include"
-ln -sfn /usr/include/boost "$root/.local-deps/root/include/boost"
-for d in "$arch_lib"/cmake/Boost-* "$arch_lib"/cmake/boost_headers-*; do
+# Boost 1.92.0, as upstream: Ubuntu's 1.83 does not build with the NDK's newer libc++.
+# Installed once into .local-deps/boost-1.92.0 (cached by the workflow) and linked in.
+boost=$root/.local-deps/boost-1.92.0
+if [[ ! -f $boost/include/boost/version.hpp ]]; then
+    work=$(mktemp -d)
+    curl -sfL --retry 3 -o "$work/boost.tar.xz" \
+        https://github.com/boostorg/boost/releases/download/boost-1.92.0/boost-1.92.0-b2-nodocs.tar.xz
+    tar -C "$work" -xJf "$work/boost.tar.xz"
+    (cd "$work"/boost-1.92.0 && ./bootstrap.sh >/dev/null && ./b2 -q -d0 install --prefix="$boost" --with-system >/dev/null)
+    rm -rf "$work"
+fi
+ln -sfn "$boost/include/boost" "$headers/include/boost"
+for d in "$boost"/lib/cmake/*; do
     ln -sfn "$d" "$headers/lib/cmake/$(basename "$d")"
 done
 ln -sfn /usr/include/tsl "$headers/include/tsl"
