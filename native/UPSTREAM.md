@@ -46,5 +46,5 @@ player's device from their own files and never stored in this repository.
 - tools/android/ci/pocketrecast-debug.keystore: a debug signing key for CI builds (not a release key).
 - src/runtime_extra.c (new): system functions other games call that the runtime lacked, matched by NID.
 - src/runtime.c: imports matched by NID across games' library numbering; src/probe.c: BB_STUB_IMPORTS.
-- tools/android/prepare (bb-prepare): writes data/extra-entries.txt (possible function entries the Rebuild Tool's
+- tools/android/prepare (bb-prepare): writes data/extra-entries-v2.txt (data pointers to function starts the Rebuild Tool's
   discovery may miss); the app passes it and past misses (logs/aot-misses.log) as --extra-entries for another game.
