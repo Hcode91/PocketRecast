@@ -48,7 +48,11 @@ jobs:
           path: |
             native/.local-deps/android/bionic-prefix
             native/.local-deps/android/host-tools
-          key: bionic-deps-${{ hashFiles('native/tools/android/build_bionic_deps.sh') }}
+            native/.local-deps/android/bionic-src/openssl-3.5.4/LICENSE.txt
+            native/.local-deps/android/bionic-src/protobuf-3.21.12/LICENSE
+            native/.local-deps/android/bionic-src/miniupnpc-2.3.3/LICENSE
+            native/.local-deps/android/bionic-src/nlohmann-json-3.12.0/LICENSE.MIT
+          key: bionic-deps-v2-${{ hashFiles('native/tools/android/build_bionic_deps.sh') }}
 
       - name: Build Bionic dependencies
         run: |
