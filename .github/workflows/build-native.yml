@@ -33,6 +33,13 @@ jobs:
         working-directory: /
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
 
+      - name: Cache Bloodframe source
+        uses: actions/cache@v4
+        with:
+          path: native/.local-deps/android/src/bloodframe
+          key: bloodframe-src-${{ hashFiles('native/tools/android/build_bloodframe.sh') }}
+          restore-keys: bloodframe-src-
+
       - name: Cache Boost 1.92
         uses: actions/cache@v4
         with:

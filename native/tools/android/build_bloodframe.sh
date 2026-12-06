@@ -30,8 +30,12 @@ build=$out/bloodframe-build
 command -v glslangValidator >/dev/null || { echo "No glslangValidator on PATH (Bloodframe 2.0 needs it; nix-shell provides it)" >&2; exit 1; }
 if [[ ! -d $src/.git ]]; then
     mkdir -p "$root/src"
-    git clone -q "$BLOODFRAME_REPO" "$src" ||
-        { echo "Cannot clone $BLOODFRAME_REPO (network?)" >&2; exit 1; }
+    # PocketRecast: GitHub sometimes answers 403 to CI clones for a moment; try a few times.
+    for try in 1 2 3 4; do
+        git clone -q "$BLOODFRAME_REPO" "$src" && break
+        rm -rf "$src"; [[ $try == 4 ]] && { echo "Cannot clone $BLOODFRAME_REPO (network?)" >&2; exit 1; }
+        sleep $((try * 20))
+    done
 fi
 git -C "$src" cat-file -e "$BLOODFRAME_COMMIT^{commit}" 2>/dev/null ||
     git -C "$src" fetch -q origin main
