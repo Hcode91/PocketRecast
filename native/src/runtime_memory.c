@@ -732,6 +732,21 @@ static ABI int32_t batch_map2(BatchEntry *entries, int count, int *processed, in
 static ABI int32_t batch_map(BatchEntry *entries, int count, int *processed) {
     return batch_map2(entries,count,processed,MAP_FIXED_FLAG);
 }
+/* PocketRecast: functions other games call that Bloodborne does not (matched by bare NID below). */
+static ABI int32_t direct_allocate_main(uint64_t size, uint64_t alignment, int type, int64_t *out) {
+    return direct_allocate(0,(int64_t)POOL_SIZE,size,alignment,type,out);
+}
+static ABI int32_t available_flexible(uint64_t *out) {
+    if (!out) return (int32_t)0x80020016;
+    read_lock();
+    *out=FLEXIBLE_SIZE-flexible_bytes;
+    read_unlock();
+    return 0;
+}
+static int bare_nid_is(const char *name, const char *nid) {
+    size_t n=strlen(nid);
+    return !strncmp(name,nid,n) && (name[n]=='#' || !name[n]);
+}
 static const RuntimeExport exports[]={
     {"sceKernelGetDirectMemorySize",direct_size}, {"sceKernelAllocateDirectMemory",direct_allocate},
     {"sceKernelMapDirectMemory",direct_map}, {"sceKernelMapNamedDirectMemory",direct_map_named},
@@ -750,6 +765,8 @@ uintptr_t runtime_memory_resolve(const char *name) {
     if (!strcmp(name, "L-Q3LEjIbgA#p#J")) return (uintptr_t)direct_map;
     if (!strcmp(name, "MBuItvba6z8#p#J")) return (uintptr_t)direct_release;
     if (!strcmp(name, "cQke9UuBQOk#p#J")) return (uintptr_t)direct_unmap;
+    if (bare_nid_is(name, "B+vc2AO2Zrc")) return (uintptr_t)direct_allocate_main;  /* sceKernelAllocateMainDirectMemory */
+    if (bare_nid_is(name, "aNz11fnnzi4")) return (uintptr_t)available_flexible;    /* sceKernelAvailableFlexibleMemorySize */
     return RUNTIME_LOOKUP(exports,name);
 }
 /* Host-owned memory the guest can see (image, stacks, trampolines) lives in
