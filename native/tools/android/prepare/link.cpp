@@ -298,7 +298,7 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
                 const unsigned base = (sib & 7) | ((rex & 1) << 3);
                 for (u64 q = p - 1; q + 48 > p && q > lo; --q) {
                     if ((image[q] == 0x48 || image[q] == 0x4c) && image[q + 1] == 0x8d && (image[q + 2] & 0xc7) == 0x05 &&
-                        ((((image[q + 2] >> 3) & 7) | (((image[q] >> 2) & 1) << 3)) == base)) {
+                        ((unsigned)(((image[q + 2] >> 3) & 7) | (((image[q] >> 2) & 1) << 3)) == base)) {
                         sites.push_back(p);
                         break;
                     }
