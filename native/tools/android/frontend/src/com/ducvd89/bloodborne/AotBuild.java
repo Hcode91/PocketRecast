@@ -40,12 +40,17 @@ final class AotBuild {
     /** The tool's command line for the phone (paths absolute, without spaces: the tool splits some internal commands on spaces). */
     static List<String> command(String recomp, String boot, String gameDir, String bundleDir, String variantsDir, String work, int jobs,
                                 boolean keepWork, String manifest) {
+        return command(recomp, boot, gameDir, bundleDir, variantsDir, work, jobs, keepWork, manifest, null);
+    }
+    static List<String> command(String recomp, String boot, String gameDir, String bundleDir, String variantsDir, String work, int jobs,
+                                boolean keepWork, String manifest, String extraEntries) {
         List<String> c = new ArrayList<>();
         c.add(recomp);
         c.addAll(Arrays.asList("--boot", boot, "--game-dir", gameDir, "--bundle-dir", bundleDir, "--variants", variantsDir,
             "--so", work + "/libbbaot.so", "--stats", work + "/compile.txt", "--jobs", String.valueOf(jobs),
             "--shards", String.valueOf(SHARDS), "-O1", "--no-nice", "--progress", "--resume"));
         if (manifest != null) c.addAll(Arrays.asList("--manifest", manifest)); // optional: from the PC, the tool ignores one that does not fit
+        if (extraEntries != null) c.addAll(Arrays.asList("--extra-entries", extraEntries)); // PocketRecast: another game's possible entries and misses
         if (!keepWork) c.add("--clean-work"); // short of space: the old behaviour, the tool cleans after a success
         return c;
     }

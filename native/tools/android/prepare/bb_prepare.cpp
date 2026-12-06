@@ -247,7 +247,8 @@ int run(const std::string& game, const std::string& data) {
     make_dirs(data);
     std::string identity = signature(game);
     std::string marker = path_join(data, "game-source.json");
-    if (is_file(path_join(data, "boot-linked.bin")) && is_file(path_join(data, "content.bin")) && is_file(marker)) {
+    if (is_file(path_join(data, "boot-linked.bin")) && is_file(path_join(data, "content.bin")) && is_file(marker) &&
+        is_file(path_join(data, "extra-entries.txt"))) { // PocketRecast: an image from before extra-entries.txt is made again
         try {
             MappedFile f = read_file(marker);
             std::string text((const char*)f.view().p, f.view().n);
@@ -274,6 +275,8 @@ int run(const std::string& game, const std::string& data) {
             raise_errno(errno, path_join(work, "boot-linked.bin"));
         if (rename(path_join(work, "content.bin").c_str(), path_join(data, "content.bin").c_str()) < 0)
             raise_errno(errno, path_join(work, "content.bin"));
+        if (rename(path_join(work, "extra-entries.txt").c_str(), path_join(data, "extra-entries.txt").c_str()) < 0)
+            raise_errno(errno, path_join(work, "extra-entries.txt"));
         write_text_file(marker, identity + "\n");
         say("Game image: ready");
     } catch (...) {

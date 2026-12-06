@@ -276,7 +276,9 @@ uintptr_t runtime_resolve(const char *name, int is_data) {
     if (save) return save;
     uintptr_t file = runtime_file_resolve(name);
     if (file) return file;
-    return bbgpu_resolve(name);
+    uintptr_t gpu = bbgpu_resolve(name);
+    if (gpu) return gpu;
+    return runtime_extra_resolve(name); /* PocketRecast: runtime_extra.c */
 }
 static const struct { const char *nid, *symbol; } import_names[]={
 #include "import_names.inc"

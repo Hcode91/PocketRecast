@@ -279,9 +279,11 @@ public final class AotBuildService extends Service {
         final boolean generic = GameCheck.isGeneric(gameDir);
         File variants = new File(recomp, "variants");
         if (generic) { variants = new File(files, "tmp/no-variants"); FsUtil.deleteTree(variants); variants.mkdirs(); }
+        // PocketRecast: another game also gets bb-prepare's possible function entries and every entry its runs reported missing.
+        String extra = generic ? extraEntries(base, log) : null;
         List<String> cmd = AotBuild.command(program.getPath(), NativeCpu.bootImage(base).getPath(), gameCopy.getPath(),
             new File(recomp, "bundle").getPath(), variants.getPath(), work.getPath(), jobs, keepWork,
-            generic || RecompAssets.manifest(recomp) == null ? null : RecompAssets.manifest(recomp).getPath());
+            generic || RecompAssets.manifest(recomp) == null ? null : RecompAssets.manifest(recomp).getPath(), extra);
         say(log, String.join(" ", cmd) + (resuming ? "  (resuming: " + AotBuild.shardsDone(work) + " shards)" : ""));
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(work).redirectErrorStream(true);
         Map<String, String> env = pb.environment(); env.clear();
@@ -345,6 +347,29 @@ public final class AotBuildService extends Service {
     }
 
     /** bb-prepare <game folder> <data folder>: the game image, a no-op when it is current. Returns null, or why it failed. */
+    /** PocketRecast: data/extra-entries.txt (bb-prepare) and the "miss" lines of logs/aot-misses.log, in one file for --extra-entries
+     *  (the misses log is appended by every run of the game, so each miss stays an entry of later builds). Null when there is neither. */
+    private String extraEntries(File base, PrintWriter log) {
+        File out = new File(base, "data/extra-entries-all.txt");
+        StringBuilder text = new StringBuilder();
+        int misses = 0;
+        try {
+            File possible = new File(base, "data/extra-entries.txt");
+            if (possible.isFile()) text.append(new String(java.nio.file.Files.readAllBytes(possible.toPath()), StandardCharsets.UTF_8));
+            File missLog = new File(base, "logs/aot-misses.log");
+            if (missLog.isFile())
+                for (String line : java.nio.file.Files.readAllLines(missLog.toPath(), StandardCharsets.UTF_8))
+                    if (line.startsWith("miss ")) { text.append(line).append('\n'); misses++; }
+            if (text.length() == 0) return null;
+            java.nio.file.Files.write(out.toPath(), text.toString().getBytes(StandardCharsets.UTF_8));
+            say(log, "extra entries: bb-prepare's possible entries and " + misses + " reported misses");
+            return out.getPath();
+        } catch (IOException e) {
+            say(log, "extra entries not used: " + e.getMessage());
+            return null;
+        }
+    }
+
     private String runPrepare(File prepare, File base, File gameDir, PrintWriter log) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(prepare.getPath(), gameDir.getPath(), new File(base, "data").getPath()).directory(base).redirectErrorStream(true);
         Map<String, String> env = pb.environment(); env.clear();

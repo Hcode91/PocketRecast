@@ -229,6 +229,35 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
     out.write(image.data(), image.size());
     out.close();
 
+    // PocketRecast: extra-entries.txt, addresses in the eboot's executable segments that may be entered but that the
+    // Rebuild Tool's discovery may miss (it takes data pointers only between the first and the last FDE function, and
+    // some games have megabytes of code before their first FDE): every base-relative pointer into executable code and
+    // every 16-byte aligned "push rbp; mov rbp,rsp" after padding or a return. The app passes the file to the tool
+    // (--extra-entries) for a game other than Bloodborne; entries that are already function starts cost nothing.
+    {
+        std::vector<std::array<u64, 2>> exec;
+        for (auto& sg : boot.segments) if (sg[2] & 1) exec.push_back({sg[0], std::min<u64>(sg[0] + sg[1], image.size())});
+        auto in_exec = [&](i128 a) { for (auto& e : exec) if (a >= (i128)e[0] && a < (i128)e[1]) return true; return false; };
+        std::vector<u64> entries;
+        for (auto& r : relocs) if (r.kind == 0 && in_exec(r.value)) entries.push_back((u64)r.value);
+        for (auto& e : exec)
+            for (u64 a = (e[0] + 15) & ~15ull; a + 4 <= e[1]; a += 16) {
+                const u8* c = image.data() + a;
+                if (c[0] == 0x55 && c[1] == 0x48 && c[2] == 0x89 && c[3] == 0xe5 &&
+                    (a == e[0] || c[-1] == 0x90 || c[-1] == 0xc3 || c[-1] == 0xcc || c[-1] == 0x00))
+                    entries.push_back(a);
+            }
+        std::sort(entries.begin(), entries.end());
+        entries.erase(std::unique(entries.begin(), entries.end()), entries.end());
+        std::string text = "# PocketRecast: possible function entries in the eboot (bb-prepare)\n";
+        char line[32];
+        for (u64 a : entries) { std::snprintf(line, sizeof line, "%llx\n", (unsigned long long)a); text += line; }
+        OutFile extra(path_join(out_dir, "extra-entries.txt"));
+        extra.write(text.data(), text.size());
+        extra.close();
+        std::printf("Possible function entries: %zu (extra-entries.txt)\n", entries.size());
+    }
+
     std::string summary;
     for (auto& t : table) {
         if (!summary.empty()) summary += ", ";
