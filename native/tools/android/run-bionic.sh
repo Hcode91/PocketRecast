@@ -467,6 +467,7 @@ if [ "${1:-game}" = game ]; then
     # (they check the bytes they replace, so this is only to keep the log clean).
     if [ "${BB_GENERIC:-0}" = 1 ]; then
         export BB_SKIP_GAME_CHECK=1 BB_ASPECT_HOOKS=0 BB_HEAP_HOOKS=0
+        export BB_STUB_IMPORTS="${BB_STUB_IMPORTS:-1}" # missing system functions return 0 (logged once each)
     fi
     "$bionic/bin/bb-prepare" "$game_dir" "$base/data"
     mods_dir=$(setting mods_dir)

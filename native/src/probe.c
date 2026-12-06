@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
+#include <stdatomic.h>
 #if defined(__x86_64__)
 #include <cpuid.h>
 #endif
@@ -146,9 +147,26 @@ static void protect(void *p, size_t size, unsigned flags) {
     runtime_low_protect((uintptr_t)p, size, mode);
 #endif
 }
-static ABI __attribute__((noreturn)) void unresolved(uint32_t id, uintptr_t argument) {
+/* PocketRecast: BB_STUB_IMPORTS=1 (the app sets it for another game than Bloodborne): a system function the
+ * runtime lacks returns 0 (SCE_OK) instead of stopping the game, logged at its first call; data imports read
+ * as zeroed memory. A game then gets as far as it can, and the log lists what it called. */
+static int stub_imports(void) {
+    static int on=-1;
+    if (on<0) { const char *v=getenv("BB_STUB_IMPORTS"); on=v && v[0]=='1'; }
+    return on;
+}
+static _Atomic unsigned char *stub_called;
+static ABI uint64_t unresolved(uint32_t id, uintptr_t argument) {
     if (id >= import_count) fail("bad import trap index");
     uintptr_t caller=guest_cpu_return_address((uintptr_t)__builtin_return_address(0))-(uintptr_t)image;
+    if (stub_imports() && stub_called) {
+        if (!atomic_exchange(&stub_called[id],1)) {
+            printf("Stub: %s (%s) returned 0; caller +0x%" PRIxPTR ", first argument 0x%" PRIxPTR "\n",
+                   names[id], runtime_import_name(names[id]), caller, argument);
+            fflush(stdout);
+        }
+        return 0;
+    }
     printf("STOP: first unsupported PS4 import: %s (index %u)\n", names[id], id);
     printf("API: %s\n", runtime_import_name(names[id]));
     printf("Caller return offset: 0x%" PRIxPTR "; first argument: 0x%" PRIxPTR "\n", caller, argument);
@@ -160,6 +178,7 @@ static ABI __attribute__((noreturn)) void unresolved(uint32_t id, uintptr_t argu
                         "Native libc initialization is incomplete; game entry has not run.");
     fflush(NULL);
     _exit(20); /* no destructors: GPU, audio and guest threads are still running */
+    return 0;
 }
 #if !defined(_WIN32) && defined(GUEST_CPU_NATIVE)
 /* enter_on_stack(entry, arg0, arg1, stack_top): call entry(arg0,arg1) on a new stack. */
@@ -937,7 +956,8 @@ int main(int argc, char **argv) {
     }
     unsigned char *traps = allocate(round_page((import_count + 1) * 32));
     unsigned char *data_traps = allocate((import_count + 1) * page_size);
-    protect(data_traps, (import_count + 1) * page_size, 0);
+    protect(data_traps, (import_count + 1) * page_size, stub_imports() ? 6 : 0); /* PocketRecast: zeroed, readable with stubs */
+    if (stub_imports()) { stub_called=calloc(import_count + 1, 1); if (!stub_called) fail("out of memory"); puts("Imports: missing system functions return 0 (BB_STUB_IMPORTS=1)"); }
     guest_cpu_code((uintptr_t)image, round_page(size));
     guest_cpu_code((uintptr_t)traps, round_page((import_count + 1) * 32));
     const uintptr_t handler = guest_cpu_host_function((void *)unresolved);

@@ -213,8 +213,14 @@ static ABI __attribute__((noreturn)) void guest_libc_exit(int status) {
     runtime_report();
     exit(status);
 }
+/* PocketRecast: imports arrive as "NID#library#module", where the two letters are the game's own numbering
+ * of its libraries. Every table here was written for Bloodborne's numbering, so another game's import is
+ * renamed to Bloodborne's spelling of the same NID (the NID is the hash of the symbol name, the same in
+ * every game). A NID Bloodborne never imports keeps its name (the GPU library matches the bare NID). */
+static const char *canonical_import(const char *name);
 uintptr_t runtime_resolve(const char *name, int is_data) {
     if (!(capabilities & 1)) return 0;
+    name=canonical_import(name);
     if (is_data) {
         static int32_t need_libc_internal = 1; /* SDK marker variable referenced by Fios2 */
         if (!strcmp(name, "f7uOxY9mM1U#p#J")) return (uintptr_t)&stack_canary;
@@ -275,8 +281,20 @@ uintptr_t runtime_resolve(const char *name, int is_data) {
 static const struct { const char *nid, *symbol; } import_names[]={
 #include "import_names.inc"
 };
-/* Symbol name for a scoped NID, or NULL when this eboot/libc never imports it. */
+static size_t bare_nid_length(const char *name) { const char *hash=strchr(name,'#'); return hash ? (size_t)(hash-name) : strlen(name); }
+static const char *canonical_import(const char *name) {
+    const size_t n=bare_nid_length(name);
+    const char *first=NULL;
+    for (size_t i=0;i<sizeof(import_names)/sizeof(*import_names);++i) {
+        const char *known=import_names[i].nid;
+        if (!strcmp(name,known)) return known;
+        if (!first && bare_nid_length(known)==n && !strncmp(known,name,n)) first=known;
+    }
+    return first ? first : name;
+}
+/* Symbol name for a scoped NID, or NULL when this eboot/libc never imports it (PocketRecast: or the bare NID). */
 const char *runtime_symbol(const char *nid) {
+    nid=canonical_import(nid);
     for (size_t i=0;i<sizeof(import_names)/sizeof(*import_names);++i)
         if (!strcmp(nid,import_names[i].nid)) return import_names[i].symbol;
     return NULL;
