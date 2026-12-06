@@ -276,6 +276,24 @@ final class GameCheck {
         }
     }
 
+    /** PocketRecast: the game's title id from sce_sys/param.sfo, or null. */
+    static String titleOf(File game) {
+        if (game == null) return null;
+        try { return Sfo.text(Sfo.parse(java.nio.file.Files.readAllBytes(new File(game, "sce_sys/param.sfo").toPath())), "TITLE_ID"); }
+        catch (IOException | Sfo.Invalid | RuntimeException e) { return null; }
+    }
+    /** PocketRecast: another game than Bloodborne (generic mode: no Bloodborne patches, hooks or checks). A folder whose
+     *  title cannot be read counts as Bloodborne, so the upstream checks still explain what is wrong with it. */
+    static boolean isGeneric(File game) {
+        String title = titleOf(game);
+        return title != null && !SUPPORTED_TITLES.contains(title);
+    }
+    static boolean isGeneric(String game) { return game != null && isGeneric(new File(game)); }
+    /** PocketRecast: the environment of a child process for this game (generic: BB_GENERIC=1 and BB_SKIP_GAME_CHECK=1). */
+    static void genericEnv(Map<String, String> env, File game) {
+        if (isGeneric(game)) { env.put("BB_GENERIC", "1"); env.put("BB_SKIP_GAME_CHECK", "1"); }
+    }
+
     /** Whether BB_SKIP_GAME_CHECK=1 asks to skip the check. */
     static boolean skipped() { return "1".equals(System.getenv("BB_SKIP_GAME_CHECK")); }
 
@@ -289,6 +307,7 @@ final class GameCheck {
         String title = Sfo.text(info, "TITLE_ID"), version = Sfo.text(info, "APP_VER");
         if (title == null) title = "?";
         if (version == null) version = "?";
+        if (!"?".equals(title) && !SUPPORTED_TITLES.contains(title)) return null; // PocketRecast: another game, generic mode
         try {
             if (imageHash == null) imageHash = imageSha256(game);
             if (imageHash.equals(supported)) {

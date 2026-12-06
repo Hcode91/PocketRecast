@@ -394,7 +394,8 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Cancel",null).setPositiveButton("Quit",(dialog,which) -> finish()).show());
 
         section("App");
-        updateItem=menuItem("ic_refresh","Check for updates","Version "+updater.version(),() -> updater.check());
+        // PocketRecast: no update check (upstream's would offer the original app's releases).
+        updateItem=menuItem("ic_refresh","Version","Version "+updater.version(),() -> {});
         menuItem("ic_bug_report","Report a problem","Save logs for a GitHub issue",() -> { closeDrawer(); report.show(); });
         menuItem("ic_tune","Debug options","Performance switches for testing",() -> {
             closeDrawer();
@@ -405,10 +406,13 @@ public final class MainActivity extends Activity {
         String version="";
         try { version=" "+getPackageManager().getPackageInfo(getPackageName(),0).versionName; }
         catch (Exception ignored) {}
-        TextView about=text("Bloodborne for Android"+version,12,0xff8e9097);
+        TextView about=text("PocketRecast"+version,12,0xff8e9097);
         about.setPadding(dp(24),dp(8),dp(14),0);
         drawer.addView(about,new LinearLayout.LayoutParams(-1,-2));
-        TextView credit=text("by ducvd89@gmail.com\ngithub.com/ducvd89/Bloodborne-Android",10,0xff6f7178);
+        // About notice (GPL-3.0 section 7 terms of the Rebuild Tool): a modified version of Bloodborne-Android, not the original.
+        TextView credit=text("A modified version of Bloodborne Android by ducvd89 (github.com/ducvd89/Bloodborne-Android) "
+            +"and the Bloodborne Android Rebuild Tool by ducvd89 (github.com/ducvd89/Bloodborne-android-rebuild-tool). "
+            +"Not the original or an official release. GNU GPL 3.0 or later. github.com/Hcode91/PocketRecast",10,0xff6f7178);
         credit.setPadding(dp(24),dp(2),dp(14),dp(14));
         drawer.addView(credit,new LinearLayout.LayoutParams(-1,-2));
         screen.addView(drawer,frame(dp(320),-1,Gravity.LEFT));
@@ -1054,7 +1058,7 @@ public final class MainActivity extends Activity {
         env.put("HOME",FILES+"/home/bbport"); env.put("LANG","C.UTF-8");
         env.put("TMPDIR",FILES+"/tmp");
         env.put("FXD_FILES",FILES); env.put("BB_ANDROID_INPUT","1");
-        if (gameDir!=null) env.put("BB_GAME_DIR",gameDir);
+        if (gameDir!=null) { env.put("BB_GAME_DIR",gameDir); GameCheck.genericEnv(env,new File(gameDir)); }
         String custom=customSaves();
         if (custom!=null) {
             File dir=new File(custom);
@@ -1117,8 +1121,8 @@ public final class MainActivity extends Activity {
                 android.Manifest.permission.WRITE_EXTERNAL_STORAGE},REQUEST_STORAGE);
             return;
         }
-        status.setText(change ? "Choose the Bloodborne game folder." :
-            "Choose your Bloodborne game folder (e.g. CUSA03173, the folder with eboot.bin).");
+        status.setText(change ? "Choose the game folder." :
+            "Choose your game folder (the folder with eboot.bin, sce_module and sce_sys, with its update merged in).");
         status.setVisibility(View.VISIBLE);
         new AlertDialog.Builder(this).setTitle("Bloodborne game folder")
             .setMessage("Select the extracted game folder (e.g. CUSA03173 or CUSA00900, which contains eboot.bin) or the folder "

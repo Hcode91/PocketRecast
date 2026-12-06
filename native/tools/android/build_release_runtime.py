@@ -82,6 +82,10 @@ def stage_runtime(stage):
     extra = sorted(p.name for p in (BIONIC / 'lib').iterdir() if p.name not in LIBRARIES)
     if extra:
         raise SystemExit(f'Unexpected libraries in {BIONIC / "lib"}: {", ".join(extra)} (add them to LIBRARIES if needed)')
+    if os.environ.get('BB_NO_GAME_PATCHES') == '1':
+        # PocketRecast: no Bloodborne patches (they are compiled from the Bloodborne eboot): an empty folder.
+        (stage / 'patch-parts').mkdir()
+        return
     if not EBOOT.is_file():
         raise SystemExit(f'The game patches are compiled from the 1.09 eboot: {EBOOT} is missing')
     subprocess.run([sys.executable, str(TOOLS / 'build_patch_parts.py'), '--out', str(stage / 'patch-parts'),

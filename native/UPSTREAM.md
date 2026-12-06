@@ -36,3 +36,11 @@ player's device from their own files and never stored in this repository.
 - tools/android/host.sh: on CI, use all runner cores and no CPU pinning.
 - tools/android/build_bionic.sh: use the Boost version found in the header packages (CI installs 1.92.0, as upstream).
 - tools/android/ci/setup_linux.sh (new): the Linux/GitHub Actions equivalent of tools/android/macos/setup.sh.
+- App renamed: package com.hcode91.pocketrecast, label PocketRecast, version 0.1.0; the menu's About notice names the
+  original projects and author and says this is a modified version. The update check is off (it would offer the original app).
+- Generic game mode (BB_GENERIC=1): a game folder whose title id is not a Bloodborne one is accepted (GameCheck.java), built
+  without Bloodborne's hook sites, patch variants and PC manifest (AotBuildService.java), started without Bloodborne's
+  patches (run-bionic.sh) and without the GPU library's hooks into Bloodborne's code (gpu/shim/bbgpu.cpp).
+- tools/android/build_release_runtime.py: BB_NO_GAME_PATCHES=1 packs the runtime without the Bloodborne patches.
+- tools/android/build_frontend.sh: BB_GENERIC_BUILD=1 builds the APK with the runtime but without the game's icon.
+- tools/android/ci/pocketrecast-debug.keystore: a debug signing key for CI builds (not a release key).

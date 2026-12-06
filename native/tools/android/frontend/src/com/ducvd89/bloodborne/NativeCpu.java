@@ -182,8 +182,9 @@ final class NativeCpu {
                 + "; this phone has image " + imageHash + (gameId != null ? ", " + describe(gameId, gameVersion) : "")
                 + "). Build it from the same game folder the app uses, with the 1.09 update merged in.";
         }
+        // PocketRecast: a library of another game (generic mode) only has to match that game's id.
         if (info.gameId != null && !GameCheck.SUPPORTED_TITLES.contains(info.gameId))
-            return "It was built from " + info.gameId + ", which is not a Bloodborne game folder the app supports.";
+            return gameId != null && !gameId.equals(info.gameId) ? "It was built from " + info.gameId + ", but the chosen game is " + gameId + "." : null;
         if (info.gameVersion != null && !GameCheck.SUPPORTED_VERSION.equals(info.gameVersion))
             return "It was built from game version " + info.gameVersion + "; the app runs version " + GameCheck.SUPPORTED_VERSION + ".";
         if (gameVersion != null && info.gameVersion != null && !gameVersion.equals(info.gameVersion))

@@ -463,6 +463,11 @@ cd "$base"
 if [ "${1:-game}" = game ]; then
     game_dir=${BB_GAME_DIR:-$base/game}
     [ -f "$game_dir/eboot.bin" ] || { echo "Game missing: $game_dir"; exit 2; }
+    # PocketRecast: another game skips the Bloodborne 1.09 check, and the hooks into Bloodborne's code stay off
+    # (they check the bytes they replace, so this is only to keep the log clean).
+    if [ "${BB_GENERIC:-0}" = 1 ]; then
+        export BB_SKIP_GAME_CHECK=1 BB_ASPECT_HOOKS=0 BB_HEAP_HOOKS=0
+    fi
     "$bionic/bin/bb-prepare" "$game_dir" "$base/data"
     mods_dir=$(setting mods_dir)
     [ -n "$mods_dir" ] || mods_dir=/storage/emulated/0/Bloodborne/mods
@@ -472,7 +477,9 @@ if [ "${1:-game}" = game ]; then
     # The settings' pre-compiled patches (build_patch_parts.py) as the words of $patch_args (none of the
     # paths has a space).
     parts="$base/patch-parts"
-    [ -d "$parts" ] || { echo "The patches are missing: $parts" >&2; exit 2; }
+    # PocketRecast: another game than Bloodborne (BB_GENERIC=1, set by the app) gets none of Bloodborne's patches.
+    [ "${BB_GENERIC:-0}" = 1 ] && parts="$base/no-patch-parts" && echo "Generic game: no Bloodborne patches"
+    [ "${BB_GENERIC:-0}" = 1 ] || [ -d "$parts" ] || { echo "The patches are missing: $parts" >&2; exit 2; }
     patch_args=
     if [ -n "$render" ]; then
         [ -f "$parts/res-scene.bin" ] || { echo "The scene size patch is missing: $parts/res-scene.bin" >&2; exit 2; }
@@ -491,7 +498,9 @@ if [ "${1:-game}" = game ]; then
     # Frame rate: the hooks (libbbgpu) or, with BB_FRAME_HOOKS=0, the community patch above 30 FPS (and with
     # frame generation at 30: fps_limit=30-delta). If the hooks cannot install, bb-probe applies the patch
     # as the fallback (the hooks write nothing then).
-    if [ "$frame_hooks" = 1 ]; then
+    if [ "${BB_GENERIC:-0}" = 1 ]; then
+        : # no frame rate patch for another game
+    elif [ "$frame_hooks" = 1 ]; then
         patch_args="$patch_args --fallback-patches $parts/fps=uncap.bin"
     elif [ "$fps_limit" != 30 ]; then
         patch_args="$patch_args --patches $parts/fps=uncap.bin"

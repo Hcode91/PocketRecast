@@ -1,6 +1,7 @@
-# Builds the imported native code (native/, from Bloodborne-Android) unchanged on Linux, plus a
-# development APK of its app. No game files are used or produced: the release APK needs the
-# user's own game (build_release_runtime.py), so it is not built here.
+# Builds the native code (native/, from Bloodborne-Android) on Linux and the PocketRecast APK with the
+# runtime inside. No game files are used or produced: the Bloodborne-only patches (compiled from the
+# Bloodborne executable) are left out. Signed with a fixed debug key (tools/android/ci) so new builds
+# install over old ones.
 name: Build native
 
 on:
@@ -60,15 +61,23 @@ jobs:
       - name: Build native runtime (cpu, gpu, probe, prepare, bloodframe, pkg tool)
         run: bash tools/android/build_bionic.sh
 
-      - name: Build development APK
-        run: bash tools/android/build_frontend.sh
+      - name: Pack the runtime (no Bloodborne patches)
+        run: BB_NO_GAME_PATCHES=1 python3 tools/android/build_release_runtime.py
+
+      - name: Build the PocketRecast APK (runtime inside)
+        env:
+          BB_GENERIC_BUILD: 1
+          BB_KEYSTORE: tools/android/ci/pocketrecast-debug.keystore
+          BB_KEYSTORE_PASS_FILE: tools/android/ci/pocketrecast-debug.pass
+          BB_KEY_ALIAS: pocketrecast
+        run: BB_RUNTIME_ARCHIVE="$PWD/out/release/runtime.tar.gz" bash tools/android/build_frontend.sh
 
       - name: Pack native outputs
         if: always()
         run: |
           mkdir -p ../dist
           [[ -d out/bionic ]] && tar -C out -czf ../dist/native-bionic.tar.gz bionic/bin bionic/lib || true
-          [[ -f out/thor/frontend/Bloodborne-Thor.apk ]] && cp out/thor/frontend/Bloodborne-Thor.apk ../dist/PocketRecast-native-dev.apk || true
+          [[ -f out/thor/frontend/Bloodborne-Thor.apk ]] && cp out/thor/frontend/Bloodborne-Thor.apk ../dist/PocketRecast.apk || true
 
       - uses: actions/upload-artifact@v4
         if: always()

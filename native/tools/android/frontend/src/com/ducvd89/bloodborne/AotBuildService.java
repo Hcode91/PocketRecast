@@ -275,9 +275,13 @@ public final class AotBuildService extends Service {
         } catch (IOException e) { fail("The game files could not be copied: " + e.getMessage()); return; }
         if (cancelRequested) { update(s -> s.phase = Phase.CANCELLED); return; }
 
+        // PocketRecast: another game gets no Bloodborne hook sites or patch variants (an empty catalog folder) and no PC manifest.
+        final boolean generic = GameCheck.isGeneric(gameDir);
+        File variants = new File(recomp, "variants");
+        if (generic) { variants = new File(files, "tmp/no-variants"); FsUtil.deleteTree(variants); variants.mkdirs(); }
         List<String> cmd = AotBuild.command(program.getPath(), NativeCpu.bootImage(base).getPath(), gameCopy.getPath(),
-            new File(recomp, "bundle").getPath(), new File(recomp, "variants").getPath(), work.getPath(), jobs, keepWork,
-            RecompAssets.manifest(recomp) == null ? null : RecompAssets.manifest(recomp).getPath());
+            new File(recomp, "bundle").getPath(), variants.getPath(), work.getPath(), jobs, keepWork,
+            generic || RecompAssets.manifest(recomp) == null ? null : RecompAssets.manifest(recomp).getPath());
         say(log, String.join(" ", cmd) + (resuming ? "  (resuming: " + AotBuild.shardsDone(work) + " shards)" : ""));
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(work).redirectErrorStream(true);
         Map<String, String> env = pb.environment(); env.clear();
@@ -285,6 +289,7 @@ public final class AotBuildService extends Service {
         new File(files, "tmp").mkdirs(); env.put("TMPDIR", files + "/tmp");
         // The program is a static glibc one: the app's seccomp policy may not know rseq (glibc 2.35 registers it at start); this turns it off.
         env.put("GLIBC_TUNABLES", "glibc.pthread.rseq=0");
+        GameCheck.genericEnv(env, gameDir);
 
         final long t0 = System.currentTimeMillis();
         AotBuild.Tracker tracker = new AotBuild.Tracker();
@@ -344,6 +349,7 @@ public final class AotBuildService extends Service {
         ProcessBuilder pb = new ProcessBuilder(prepare.getPath(), gameDir.getPath(), new File(base, "data").getPath()).directory(base).redirectErrorStream(true);
         Map<String, String> env = pb.environment(); env.clear();
         env.put("PATH", "/system/bin"); env.put("HOME", getFilesDir() + "/home/bbport"); env.put("TMPDIR", getFilesDir() + "/tmp"); env.put("LANG", "C.UTF-8");
+        GameCheck.genericEnv(env, gameDir);
         new File(base, "data").mkdirs(); new File(getFilesDir(), "tmp").mkdirs();
         Process p;
         try { p = pb.start(); } catch (IOException e) { return "The game preparation tool could not be started: " + e.getMessage(); }

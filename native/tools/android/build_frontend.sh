@@ -26,7 +26,7 @@ from pathlib import Path
 from PIL import Image
 out = Path(sys.argv[1])
 icon = Path('game/CUSA03173/sce_sys/icon0.dds')
-if os.environ.get('BB_RUNTIME_ARCHIVE') and not icon.exists():
+if os.environ.get('BB_RUNTIME_ARCHIVE') and not icon.exists() and os.environ.get('BB_GENERIC_BUILD') != '1':  # PocketRecast: no game icon
     raise SystemExit('Release build needs the user-owned game icon at game/CUSA03173/sce_sys/icon0.dds')
 if icon.exists():
     (out/'res/drawable/icon.xml').unlink(missing_ok=True)

@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "bbport_write_log.h"
 #include "bbport_game_menu.h"
 #include "bbport_display.h"
@@ -354,6 +355,10 @@ extern "C" int bbgpu_handle_fault(void* ucontext, void* address) {
 }
 
 extern "C" void bbgpu_patch_image(unsigned char* image, uint64_t size) {
+    // PocketRecast: another game than Bloodborne (BB_GENERIC=1, set by the app) gets none of the hooks into Bloodborne's code.
+    if (const char* generic = std::getenv("BB_GENERIC"); generic && generic[0] == '1') {
+        return;
+    }
     BbGnmHooks::PatchImage(image, size);
     BbGameMenu::PatchImage(image, size);
     BbFrameRate::PatchImage(image, size);
