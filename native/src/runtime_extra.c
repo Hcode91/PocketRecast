@@ -23,11 +23,19 @@ static ABI int32_t guest_libc_heap_get_trace_info(HeapTraceInfo *info) {
     return 0;
 }
 
+/* libkernel: the flexible memory the game was configured with (448 MiB, the PS4 default shadPS4 reports). */
+static ABI int32_t guest_configured_flexible_memory_size(uint64_t *size) {
+    if (!size) return (int32_t)0x80020016; /* EINVAL */
+    *size=448ull<<20;
+    return 0;
+}
+
 static const struct { const char *nid; void *function; } extras[]={
     {"rNhWz+lvOMU",(void *)guest_set_thread_dtors},          /* _sceKernelSetThreadDtors */
     {"pB-yGZ2nQ9o",(void *)guest_set_thread_atexit_count},   /* _sceKernelSetThreadAtexitCount */
     {"WhCc1w3EhSI",(void *)guest_set_thread_atexit_report},  /* _sceKernelSetThreadAtexitReport */
     {"NWtTN10cJzE",(void *)guest_libc_heap_get_trace_info},  /* sceLibcHeapGetTraceInfo */
+    {"n1-v6FgU7MQ",(void *)guest_configured_flexible_memory_size}, /* sceKernelConfiguredFlexibleMemorySize */
 };
 
 uintptr_t runtime_extra_resolve(const char *name) {

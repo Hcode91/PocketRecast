@@ -354,7 +354,7 @@ public final class AotBuildService extends Service {
         StringBuilder text = new StringBuilder();
         int misses = 0;
         try {
-            File possible = new File(base, "data/extra-entries-v2.txt");
+            File possible = new File(base, "data/extra-entries-v3.txt");
             if (possible.isFile()) text.append(new String(java.nio.file.Files.readAllBytes(possible.toPath()), StandardCharsets.UTF_8));
             File missLog = new File(base, "logs/aot-misses.log");
             if (missLog.isFile())

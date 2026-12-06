@@ -229,36 +229,57 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
     out.write(image.data(), image.size());
     out.close();
 
-    // PocketRecast: extra-entries-v2.txt, addresses in the eboot's executable segments that are entered through a data
-    // pointer but that the Rebuild Tool's discovery may miss: it takes data pointers only between the first and the last
-    // FDE function, and some games have megabytes of code before their first FDE (CUSA53327: 6 MB, its first stop at
-    // +0x9810). Every base-relative pointer into executable code at a 16-byte boundary after padding or a return (a
-    // function start, not a jump table target inside a function). The app passes the file to the tool (--extra-entries)
-    // for a game other than Bloodborne; entries that are already function starts cost nothing. (A sweep for every
-    // "push rbp; mov rbp,rsp" added 268,000 pseudo-functions and made the build too big for the phone.)
+    // PocketRecast: extra-entries-v3.txt, addresses in the eboot's code that the Rebuild Tool's discovery misses. It takes
+    // data pointers and follows calls only between the first and the last FDE function, and some games have megabytes of
+    // code before their first FDE (CUSA53327: 6 MB; stops at +0x9810, entered through a data pointer, and +0x223e0,
+    // reached by direct calls). Below the first FDE: every base-relative pointer and every direct call (E8) target at a
+    // 16-byte boundary after padding or a return (function starts, not jump table targets). Code from the first FDE on
+    // is left to the tool (v2 listed pointers there too: 124,000 more pseudo-functions, a 28-minute build). The app
+    // passes the file to the tool (--extra-entries) for a game other than Bloodborne.
     {
         std::vector<std::array<u64, 2>> exec;
         for (auto& sg : boot.segments) if (sg[2] & 1) exec.push_back({sg[0], std::min<u64>(sg[0] + sg[1], image.size())});
-        auto exec_of = [&](i128 a) -> const std::array<u64, 2>* { for (auto& e : exec) if (a >= (i128)e[0] && a < (i128)e[1]) return &e; return nullptr; };
+        // The first FDE function: .eh_frame_hdr's sorted table (datarel sdata4, as PS4 SDK binaries have).
+        u64 first_fde = ~0ull;
+        if (const Phdr* eh = find_phdr(main.self.ph, 0x6474e550u); eh && eh->vaddr + 12 <= image.size()) {
+            const u8* h = image.data() + eh->vaddr;
+            if (h[0] == 1 && h[3] == 0x3b && h[2] == 0x03) {
+                const auto rd32 = [](const u8* q) { return (int32_t)(q[0] | q[1] << 8 | q[2] << 16 | (uint32_t)q[3] << 24); };
+                int count = rd32(h + 8);
+                if (count > 0 && eh->vaddr + 20 <= image.size()) first_fde = (u64)((i128)eh->vaddr + rd32(h + 12));
+            }
+        }
+        if (first_fde == ~0ull) std::printf("Possible function entries: no .eh_frame_hdr table, whole code segment scanned\n");
+        const auto exec_of = [&](i128 a) -> const std::array<u64, 2>* { for (auto& e : exec) if (a >= (i128)e[0] && a < (i128)e[1]) return &e; return nullptr; };
+        const auto boundary = [&](u64 a, const std::array<u64, 2>& e) {
+            if (a % 16 || a >= first_fde) return false;
+            const u8 before = a > e[0] ? image[a - 1] : 0x90;
+            return before == 0x90 || before == 0xc3 || before == 0xcc || before == 0x00;
+        };
         std::vector<u64> entries;
         for (auto& r : relocs) {
             if (r.kind != 0) continue;
             const auto* e = exec_of(r.value);
-            if (!e) continue;
-            const u64 a = (u64)r.value;
-            if (a % 16) continue;
-            const u8 before = a > (*e)[0] ? image[a - 1] : 0x90;
-            if (before == 0x90 || before == 0xc3 || before == 0xcc || before == 0x00) entries.push_back(a);
+            if (e && boundary((u64)r.value, *e)) entries.push_back((u64)r.value);
         }
+        for (auto& e : exec)
+            for (u64 p = e[0]; p + 5 <= std::min(e[1], first_fde); ++p) {
+                if (image[p] != 0xe8) continue;
+                const int32_t d = (int32_t)(image[p + 1] | image[p + 2] << 8 | image[p + 3] << 16 | (uint32_t)image[p + 4] << 24);
+                const i128 t = (i128)p + 5 + d;
+                if (t < (i128)e[0] || t + 4 > (i128)e[1]) continue;
+                const u8* c = image.data() + (u64)t;
+                if (c[0] == 0x55 && c[1] == 0x48 && c[2] == 0x89 && c[3] == 0xe5 && boundary((u64)t, e)) entries.push_back((u64)t);
+            }
         std::sort(entries.begin(), entries.end());
         entries.erase(std::unique(entries.begin(), entries.end()), entries.end());
         std::string text = "# PocketRecast: possible function entries in the eboot (bb-prepare)\n";
         char line[32];
         for (u64 a : entries) { std::snprintf(line, sizeof line, "%llx\n", (unsigned long long)a); text += line; }
-        OutFile extra(path_join(out_dir, "extra-entries-v2.txt"));
+        OutFile extra(path_join(out_dir, "extra-entries-v3.txt"));
         extra.write(text.data(), text.size());
         extra.close();
-        std::printf("Possible function entries: %zu (extra-entries-v2.txt)\n", entries.size());
+        std::printf("Possible function entries: %zu (extra-entries-v3.txt)\n", entries.size());
     }
 
     std::string summary;
