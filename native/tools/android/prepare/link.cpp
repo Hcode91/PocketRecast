@@ -235,13 +235,16 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
     out.write(image.data(), image.size());
     out.close();
 
-    // PocketRecast: extra-entries-v4.txt, addresses in the eboot's code that the Rebuild Tool's discovery misses. It takes
+    // PocketRecast: extra-entries-v5.txt, addresses in the eboot's code that the Rebuild Tool's discovery misses. It takes
     // data pointers and follows calls only between the first and the last FDE function, and some games have megabytes of
     // code before their first FDE (CUSA53327: 6 MB; stops at +0x9810, entered through a data pointer, and +0x223e0,
     // reached by direct calls). Below the first FDE: every base-relative pointer and every direct call (E8) target at a
     // 16-byte boundary after padding or a return (function starts, not jump table targets). Code from the first FDE on
     // is left to the tool (v2 listed pointers there too: 124,000 more pseudo-functions, a 28-minute build). The app
     // passes the file to the tool (--extra-entries) for a game other than Bloodborne.
+    // v5: direct call targets and switch cases in all of the code. The tool's discovery stops after 16 rounds of
+    // following calls, and CUSA53327 has 70 MB of code without FDEs (+0x615b20 to +0x4a82090): it stopped at +0x4996de0,
+    // a function reached only by a direct call. Listing the call targets gives the discovery all of them in round 0.
     {
         std::vector<std::array<u64, 2>> exec;
         for (auto& sg : boot.segments) if (sg[2] & 1) exec.push_back({sg[0], std::min<u64>(sg[0] + sg[1], image.size())});
@@ -257,8 +260,8 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
         }
         if (first_fde == ~0ull) std::printf("Possible function entries: no .eh_frame_hdr table, whole code segment scanned\n");
         const auto exec_of = [&](i128 a) -> const std::array<u64, 2>* { for (auto& e : exec) if (a >= (i128)e[0] && a < (i128)e[1]) return &e; return nullptr; };
-        const auto boundary = [&](u64 a, const std::array<u64, 2>& e) {
-            if (a % 16 || a >= first_fde) return false;
+        const auto boundary = [&](u64 a, const std::array<u64, 2>& e, bool anywhere = false) {
+            if (a % 16 || (a >= first_fde && !anywhere)) return false;
             const u8 before = a > e[0] ? image[a - 1] : 0x90;
             return before == 0x90 || before == 0xc3 || before == 0xcc || before == 0x00;
         };
@@ -269,13 +272,13 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
             if (e && boundary((u64)r.value, *e)) entries.push_back((u64)r.value);
         }
         for (auto& e : exec)
-            for (u64 p = e[0]; p + 5 <= std::min(e[1], first_fde); ++p) {
+            for (u64 p = e[0]; p + 5 <= e[1]; ++p) {
                 if (image[p] != 0xe8) continue;
                 const int32_t d = (int32_t)(image[p + 1] | image[p + 2] << 8 | image[p + 3] << 16 | (uint32_t)image[p + 4] << 24);
                 const i128 t = (i128)p + 5 + d;
                 if (t < (i128)e[0] || t + 4 > (i128)e[1]) continue;
                 const u8* c = image.data() + (u64)t;
-                if (c[0] == 0x55 && c[1] == 0x48 && c[2] == 0x89 && c[3] == 0xe5 && boundary((u64)t, e)) entries.push_back((u64)t);
+                if (c[0] == 0x55 && c[1] == 0x48 && c[2] == 0x89 && c[3] == 0xe5 && boundary((u64)t, *exec_of(t), true)) entries.push_back((u64)t);
             }
         // v4: the cases of switches below the first FDE. The tool lifts a pseudo-function only from its entry and does not
         // resolve the jump (lea REG,[rip+table]; movsxd DST,[REG+IDX*4]; add; jmp), so cases nothing else branches to are
@@ -284,7 +287,7 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
         size_t cases = 0;
         const auto rd32s = [&](u64 o) { return (int32_t)(image[o] | image[o + 1] << 8 | image[o + 2] << 16 | (uint32_t)image[o + 3] << 24); };
         for (auto& e : exec) {
-            const u64 lo = e[0], hi = std::min(e[1], first_fde);
+            const u64 lo = e[0], hi = e[1];
             for (u64 p = lo + 64; p + 4 <= hi; ++p) {
                 const u8 rex = image[p], op = image[p + 1], modrm = image[p + 2], sib = image[p + 3];
                 if (rex < 0x48 || rex > 0x4f || op != 0x63 || (modrm & 0xc7) != 0x04 || (sib >> 6) != 2) continue;
@@ -324,14 +327,14 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
         }
         std::sort(entries.begin(), entries.end());
         entries.erase(std::unique(entries.begin(), entries.end()), entries.end());
-        std::printf("Switch cases below the first FDE: %zu\n", cases);
+        std::printf("Switch cases: %zu\n", cases);
         std::string text = "# PocketRecast: possible function entries in the eboot (bb-prepare)\n";
         char line[32];
         for (u64 a : entries) { std::snprintf(line, sizeof line, "%llx\n", (unsigned long long)a); text += line; }
-        OutFile extra(path_join(out_dir, "extra-entries-v4.txt"));
+        OutFile extra(path_join(out_dir, "extra-entries-v5.txt"));
         extra.write(text.data(), text.size());
         extra.close();
-        std::printf("Possible function entries: %zu (extra-entries-v4.txt)\n", entries.size());
+        std::printf("Possible function entries: %zu (extra-entries-v5.txt)\n", entries.size());
     }
 
     {

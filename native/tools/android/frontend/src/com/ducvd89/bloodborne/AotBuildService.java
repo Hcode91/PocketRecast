@@ -351,7 +351,7 @@ public final class AotBuildService extends Service {
     /** PocketRecast: data/extra-entries.txt (bb-prepare) and the "miss" lines of logs/aot-misses.log, in one file for --extra-entries
      *  (the misses log is appended by every run of the game, so each miss stays an entry of later builds). Null when there is neither. */
     private String extraEntries(File base, PrintWriter log) {
-        return combined(base, "data/extra-entries-v4.txt", "data/extra-entries-all.txt", log, "extra entries: bb-prepare's possible entries");
+        return combined(base, "data/extra-entries-v5.txt", "data/extra-entries-all.txt", log, "extra entries: bb-prepare's possible entries");
     }
     /** PocketRecast: bb-prepare's list plus the "miss" lines of logs/aot-misses.log, in one file for the tool. */
     private String combined(File base, String listPath, String outPath, PrintWriter log, String what) {

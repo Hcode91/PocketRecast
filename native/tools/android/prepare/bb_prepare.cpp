@@ -248,8 +248,8 @@ int run(const std::string& game, const std::string& data) {
     std::string identity = signature(game);
     std::string marker = path_join(data, "game-source.json");
     if (is_file(path_join(data, "boot-linked.bin")) && is_file(path_join(data, "content.bin")) && is_file(marker) &&
-        is_file(path_join(data, "extra-entries-v4.txt")) && is_file(path_join(data, "granular-v1.txt")) &&
-        is_file(path_join(data, "host-overrides.txt"))) { // PocketRecast: an image from before extra-entries-v4.txt is made again
+        is_file(path_join(data, "extra-entries-v5.txt")) && is_file(path_join(data, "granular-v1.txt")) &&
+        is_file(path_join(data, "host-overrides.txt"))) { // PocketRecast: an image from before extra-entries-v5.txt is made again
         try {
             MappedFile f = read_file(marker);
             std::string text((const char*)f.view().p, f.view().n);
@@ -276,8 +276,8 @@ int run(const std::string& game, const std::string& data) {
             raise_errno(errno, path_join(work, "boot-linked.bin"));
         if (rename(path_join(work, "content.bin").c_str(), path_join(data, "content.bin").c_str()) < 0)
             raise_errno(errno, path_join(work, "content.bin"));
-        if (rename(path_join(work, "extra-entries-v4.txt").c_str(), path_join(data, "extra-entries-v4.txt").c_str()) < 0)
-            raise_errno(errno, path_join(work, "extra-entries-v4.txt"));
+        if (rename(path_join(work, "extra-entries-v5.txt").c_str(), path_join(data, "extra-entries-v5.txt").c_str()) < 0)
+            raise_errno(errno, path_join(work, "extra-entries-v5.txt"));
         if (rename(path_join(work, "granular-v1.txt").c_str(), path_join(data, "granular-v1.txt").c_str()) < 0)
             raise_errno(errno, path_join(work, "granular-v1.txt"));
         if (rename(path_join(work, "host-overrides.txt").c_str(), path_join(data, "host-overrides.txt").c_str()) < 0)
