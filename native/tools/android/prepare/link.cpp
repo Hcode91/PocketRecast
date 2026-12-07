@@ -235,7 +235,7 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
     out.write(image.data(), image.size());
     out.close();
 
-    // PocketRecast: extra-entries-v3.txt, addresses in the eboot's code that the Rebuild Tool's discovery misses. It takes
+    // PocketRecast: extra-entries-v4.txt, addresses in the eboot's code that the Rebuild Tool's discovery misses. It takes
     // data pointers and follows calls only between the first and the last FDE function, and some games have megabytes of
     // code before their first FDE (CUSA53327: 6 MB; stops at +0x9810, entered through a data pointer, and +0x223e0,
     // reached by direct calls). Below the first FDE: every base-relative pointer and every direct call (E8) target at a
@@ -277,15 +277,61 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
                 const u8* c = image.data() + (u64)t;
                 if (c[0] == 0x55 && c[1] == 0x48 && c[2] == 0x89 && c[3] == 0xe5 && boundary((u64)t, e)) entries.push_back((u64)t);
             }
+        // v4: the cases of switches below the first FDE. The tool lifts a pseudo-function only from its entry and does not
+        // resolve the jump (lea REG,[rip+table]; movsxd DST,[REG+IDX*4]; add; jmp), so cases nothing else branches to are
+        // never lifted and granular does not help (CUSA53327 stopped at the case +0x1a75ad). The table's length comes
+        // from the bound check before the jump (cmp IDX,imm then ja/jae/jbe/jb); a switch without one found is left out.
+        size_t cases = 0;
+        const auto rd32s = [&](u64 o) { return (int32_t)(image[o] | image[o + 1] << 8 | image[o + 2] << 16 | (uint32_t)image[o + 3] << 24); };
+        for (auto& e : exec) {
+            const u64 lo = e[0], hi = std::min(e[1], first_fde);
+            for (u64 p = lo + 64; p + 4 <= hi; ++p) {
+                const u8 rex = image[p], op = image[p + 1], modrm = image[p + 2], sib = image[p + 3];
+                if (rex < 0x48 || rex > 0x4f || op != 0x63 || (modrm & 0xc7) != 0x04 || (sib >> 6) != 2) continue;
+                const unsigned base = (sib & 7) | ((rex & 1) << 3);
+                u64 lea = 0;
+                for (u64 q = p - 1; q + 48 > p; --q)
+                    if ((image[q] == 0x48 || image[q] == 0x4c) && image[q + 1] == 0x8d && (image[q + 2] & 0xc7) == 0x05 &&
+                        ((unsigned)(((image[q + 2] >> 3) & 7) | (((image[q] >> 2) & 1) << 3)) == base)) { lea = q; break; }
+                if (!lea) continue;
+                const i128 table = (i128)lea + 7 + rd32s(lea + 3);
+                u64 n = 0;
+                for (u64 c = p - 1; c + 64 > p && !n; --c) {
+                    const u64 k = (image[c] & 0xf0) == 0x40 ? c + 1 : c;
+                    const u8 b0 = image[k], b1 = image[k + 1];
+                    const bool slash7 = (b1 >> 6) == 3 && ((b1 >> 3) & 7) == 7;
+                    u64 imm, end;
+                    if (b0 == 0x83 && slash7) { imm = image[k + 2]; end = k + 3; }
+                    else if (b0 == 0x80 && slash7) { imm = image[k + 2]; end = k + 3; }
+                    else if (b0 == 0x81 && slash7) { imm = (uint32_t)rd32s(k + 2); end = k + 6; }
+                    else if (b0 == 0x3d) { imm = (uint32_t)rd32s(k + 1); end = k + 5; }
+                    else if (b0 == 0x3c) { imm = image[k + 1]; end = k + 2; }
+                    else continue;
+                    for (u64 j = end; j + 1 < p && !n; ++j) {
+                        const u8 a = image[j], b = image[j + 1];
+                        if (a == 0x77 || a == 0x76 || (a == 0x0f && (b == 0x87 || b == 0x86))) n = imm + 1;
+                        else if (a == 0x73 || a == 0x72 || (a == 0x0f && (b == 0x83 || b == 0x82))) n = imm ? imm : ~0ull;
+                    }
+                }
+                if (!n || n > 4096) continue;
+                for (u64 i = 0; i < n; ++i) {
+                    const i128 slot = table + 4 * (i128)i;
+                    if (slot < 0 || slot + 4 > (i128)image.size()) break;
+                    const i128 t = table + rd32s((u64)slot);
+                    if (t >= (i128)lo && t < (i128)hi && t + 0x10000 > (i128)p && t < (i128)p + 0x10000) { entries.push_back((u64)t); ++cases; }
+                }
+            }
+        }
         std::sort(entries.begin(), entries.end());
         entries.erase(std::unique(entries.begin(), entries.end()), entries.end());
+        std::printf("Switch cases below the first FDE: %zu\n", cases);
         std::string text = "# PocketRecast: possible function entries in the eboot (bb-prepare)\n";
         char line[32];
         for (u64 a : entries) { std::snprintf(line, sizeof line, "%llx\n", (unsigned long long)a); text += line; }
-        OutFile extra(path_join(out_dir, "extra-entries-v3.txt"));
+        OutFile extra(path_join(out_dir, "extra-entries-v4.txt"));
         extra.write(text.data(), text.size());
         extra.close();
-        std::printf("Possible function entries: %zu (extra-entries-v3.txt)\n", entries.size());
+        std::printf("Possible function entries: %zu (extra-entries-v4.txt)\n", entries.size());
     }
 
     {
