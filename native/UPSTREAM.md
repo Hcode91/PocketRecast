@@ -51,3 +51,4 @@ player's device from their own files and never stored in this repository.
 - cpu/guest_cpu_aot.cpp: the start-up check skips units that reach into unmapped parts of the image.
 - tools/android/prepare: granular-v1.txt (switch jumps through relative jump tables), passed as --granular-funcs with past misses.
 - cpu/guest_cpu_native.cpp: BB_CPUID_NO_SSE42 (set for other games) hides SSE4.2 from CPUID.
+- Host stand-ins for libc string functions with SSE4.2 instructions: guest_cpu_override (cpu), runtime_libc_override (src/runtime_extra.c), host-overrides.txt (bb-prepare), loaded by src/probe.c.

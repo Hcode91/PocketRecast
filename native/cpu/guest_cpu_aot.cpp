@@ -826,9 +826,19 @@ BBR_EXPORT void bbr_dispatch_tail(GuestState* s) {
     }
     Slow(s, target, true);
 }
+// PocketRecast: host functions that stand in for whole guest functions with no native code (guest_cpu_override): libc's string
+// functions that use SSE4.2 string instructions the Rebuild Tool cannot translate (the tool starts those units dirty).
+std::mutex override_lock;
+std::vector<std::pair<uint64_t, void*>> overrides;  // image offset of the function start, host function; sorted
+void* OverrideFor(uint64_t vaddr) {
+    std::lock_guard<std::mutex> g(override_lock);
+    auto it = std::lower_bound(overrides.begin(), overrides.end(), vaddr, [](const std::pair<uint64_t, void*>& o, uint64_t v) { return o.first < v; });
+    return it != overrides.end() && it->first == vaddr ? it->second : nullptr;
+}
 // A dirty unit's entry check (bbr_dirty[i] set): the patch variant of the function when the library has one, else the game stops.
 BBR_EXPORT void bbr_dirty_entry(GuestState* s, uint64_t vaddr) {
     if (UnitFn variant = VariantRedirect(vaddr)) { variant(s); return; }  // a patch variant of this unit is active (guest_cpu_aot_hooks.inc)
+    if (void* fn = OverrideFor(vaddr)) { HostCall(s, fn, Current()); return; }  // PocketRecast: a host stand-in (entered at the function start)
     s->rip = E.base + vaddr;
     NoteMiss(s, E.base + vaddr, Current(), MissKind::Patched);
 }
@@ -1164,6 +1174,15 @@ void guest_cpu_hook_slot_clear(uintptr_t address) {
     V.recs[k].store(nullptr, std::memory_order_release);
 }
 void guest_cpu_invalidate(uintptr_t address, size_t size) { MarkDirty(address, size); }
+int guest_cpu_override(uintptr_t address, void* host_fn) {
+    if (!E.on || !host_fn || address - E.base >= E.size) return 0;
+    std::lock_guard<std::mutex> g(override_lock);
+    const uint64_t vaddr = address - E.base;
+    auto it = std::lower_bound(overrides.begin(), overrides.end(), vaddr, [](const std::pair<uint64_t, void*>& o, uint64_t v) { return o.first < v; });
+    if (it != overrides.end() && it->first == vaddr) it->second = host_fn;
+    else overrides.insert(it, {vaddr, host_fn});
+    return 1;
+}
 uint64_t guest_cpu_tsc(void) { return bbnative::Tsc(); }
 uint64_t guest_cpu_tsc_frequency(void) { return bbnative::TscFrequency(); }
 }  // extern "C"

@@ -45,3 +45,24 @@ uintptr_t runtime_extra_resolve(const char *name) {
         if (strlen(extras[i].nid)==n && !strncmp(extras[i].nid,name,n)) return (uintptr_t)extras[i].function;
     return 0;
 }
+
+/* libc string functions whose PS4 code uses SSE4.2 string instructions (PCMPESTRI/PCMPISTRI) the Rebuild Tool cannot
+ * translate: host versions stand in for the guest functions (guest_cpu_override; bb-prepare lists their addresses in
+ * host-overrides.txt). Same results as the C standard functions; strnlen_s is C11 Annex K (0 for a null pointer). */
+static ABI void *libc_memchr(const void *s, int c, size_t n) { return memchr(s,c,n); }
+static ABI char *libc_strchr(const char *s, int c) { return strchr(s,c); }
+static ABI size_t libc_strlen(const char *s) { return strlen(s); }
+static ABI int libc_strncmp(const char *a, const char *b, size_t n) { return strncmp(a,b,n); }
+static ABI char *libc_strncpy(char *d, const char *s, size_t n) { return strncpy(d,s,n); }
+static ABI size_t libc_strnlen_s(const char *s, size_t n) { return s ? strnlen(s,n) : 0; }
+static ABI char *libc_strrchr(const char *s, int c) { return strrchr(s,c); }
+static const struct { const char *nid; void *function; } libc_overrides[]={
+    {"8u8lPzUEq+U",(void *)libc_memchr}, {"ob5xAW4ln-0",(void *)libc_strchr}, {"j4ViWNHEgww",(void *)libc_strlen},
+    {"aesyjrHVWy4",(void *)libc_strncmp}, {"6sJWiWSRuqk",(void *)libc_strncpy}, {"DQbtGaBKlaw",(void *)libc_strnlen_s},
+    {"9yDWMxEFdJU",(void *)libc_strrchr},
+};
+void *runtime_libc_override(const char *nid) {
+    for (size_t i=0;i<sizeof(libc_overrides)/sizeof(*libc_overrides);++i)
+        if (!strcmp(libc_overrides[i].nid,nid)) return libc_overrides[i].function;
+    return NULL;
+}

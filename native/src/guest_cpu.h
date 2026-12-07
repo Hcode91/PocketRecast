@@ -97,6 +97,10 @@ void guest_cpu_hook_slot_clear(uintptr_t address);
  * variant for the new bytes has no native code (the game stops if it is entered). A no-op on x86-64
  * hosts. Every write of code that may already have run needs this call after it. */
 void guest_cpu_invalidate(uintptr_t address, size_t size);
+/* PocketRecast: host_fn stands in for the guest function starting at address when that function has no native code (a unit the
+ * tool started disabled: an x86 instruction it cannot translate). host_fn is called like an import (System V arguments). Only the
+ * ahead-of-time backend; returns 1 when set. */
+int guest_cpu_override(uintptr_t address, void *host_fn);
 /* 1 when the guest code runs on the host CPU and the thread's own stack (x86-64 hosts): the main thread
  * then enters the game by calling its entry point on a stack of its own; otherwise it enters through guest_cpu_call. */
 int guest_cpu_is_native(void);

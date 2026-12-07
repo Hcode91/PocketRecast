@@ -95,6 +95,10 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
     };
 
     std::unordered_map<std::string, Export> exports;  // identity key -> export
+    // PocketRecast: libc exports the runtime has host stand-ins for (runtime_extra.c), for host-overrides.txt.
+    static const char* const host_override_nids[] = {"8u8lPzUEq+U", "ob5xAW4ln-0", "j4ViWNHEgww", "aesyjrHVWy4",
+                                                     "6sJWiWSRuqk", "DQbtGaBKlaw", "9yDWMxEFdJU"};
+    std::vector<std::pair<u64, std::string>> host_overrides;
     std::unordered_map<std::string, std::vector<Export>> by_nid;  // (nid, library name)
     std::vector<TableEntry> table;
     u64 base = (size + 65535) & ~(u64)65535;
@@ -169,6 +173,8 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
                 if (exports.count(id.key())) raise("ValueError", fname + ": ambiguous export");
                 Export e{base + s.value, s.type == 1 ? 2u : 1u};
                 exports[id.key()] = e;
+                for (const char* nid : host_override_nids)
+                    if (id.n == nid && s.type == 2) host_overrides.push_back({base + s.value, id.n});
                 by_nid[id.n + '\0' + id.lib].push_back(e);
                 count++;
             }
@@ -282,6 +288,15 @@ void link_modules(const std::string& game, const std::string& out_dir, Boot& boo
         std::printf("Possible function entries: %zu (extra-entries-v3.txt)\n", entries.size());
     }
 
+    {
+        std::string text;
+        char line[64];
+        for (auto& [address, nid] : host_overrides) { std::snprintf(line, sizeof line, "%llx %s\n", (unsigned long long)address, nid.c_str()); text += line; }
+        OutFile out_h(path_join(out_dir, "host-overrides.txt"));
+        out_h.write(text.data(), text.size());
+        out_h.close();
+        std::printf("Host stand-ins for libc functions: %zu (host-overrides.txt)\n", host_overrides.size());
+    }
     // PocketRecast: granular-v1.txt, the sites of switch jumps through relative jump tables (lea REG,[rip+table];
     // movsxd DST,[REG+IDX*4]; add; jmp DST), anywhere in the eboot's code. The Rebuild Tool resolves none of them for
     // CUSA53327 ("0 jump tables") and makes granular only the functions its lifter saw (CUSA53327 stopped at +0x226ea, a

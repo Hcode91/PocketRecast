@@ -1029,6 +1029,23 @@ int main(int argc, char **argv) {
         { extern uintptr_t runtime_image_lo, runtime_image_hi;
           runtime_image_lo=(uintptr_t)image; runtime_image_hi=(uintptr_t)image+size; }
         runtime_set_procparam(image+procparam);
+        { /* PocketRecast: host stand-ins for libc functions the native code cannot run (host-overrides.txt beside the boot
+           * file, written by bb-prepare: "<image offset hex> <nid>" per line). */
+            char path[4096]; const char *slash=strrchr(argv[1],'/');
+            snprintf(path,sizeof path,"%.*shost-overrides.txt",slash ? (int)(slash-argv[1]+1) : 0,argv[1]);
+            FILE *list=fopen(path,"r"); unsigned set=0;
+            if (list) {
+                char line[128];
+                while (fgets(line,sizeof line,list)) {
+                    unsigned long long offset; char nid[32];
+                    if (sscanf(line,"%llx %31s",&offset,nid)!=2 || offset>=size) continue;
+                    void *fn=runtime_libc_override(nid);
+                    if (fn && guest_cpu_override((uintptr_t)(image+offset),fn)) ++set;
+                }
+                fclose(list);
+                printf("Runtime: %u libc functions run as host code (%s)\n",set,path);
+            }
+        }
         /* Dependencies start in link order (libc first), as the PS4 dynamic linker does. */
         for (uint64_t m=0;m<module_count;++m) {
             printf("Starting linked module %" PRIu64 " at image offset 0x%" PRIx64 "; native bindings=%" PRIu64 "\n",m,modules[m].init,nb);
