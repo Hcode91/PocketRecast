@@ -97,6 +97,11 @@ void Cpuid(uint64_t function, uint64_t leaf, uint32_t out[4]) {
     if (syscall(SYS_getcpu, &cpu, nullptr, nullptr) == 0) h.cpu = cpu;
     const bbaot::CpuidResult r = bbaot::Cpuid(h, uint32_t(function), uint32_t(leaf));
     out[0] = r.eax; out[1] = r.ebx; out[2] = r.ecx; out[3] = r.edx;
+    // PocketRecast: BB_CPUID_NO_SSE42=1 (the app sets it for another game than Bloodborne) hides SSE4.2, so libc's string
+    // functions take their SSE2 paths: the Rebuild Tool cannot translate PCMPISTRI/PCMPESTRI (CUSA53327 stopped in libc
+    // at a unit holding one). CRC32 is part of the same CPUID bit and goes with it.
+    static const bool no_sse42 = [] { const char* v = std::getenv("BB_CPUID_NO_SSE42"); return v && v[0] == '1'; }();
+    if (no_sse42 && function == 1) out[2] &= ~(1u << 20);
 }
 uint64_t Xgetbv(uint64_t function) { return bbaot::Xgetbv(cpuid_host, function); }
 bool HandleUnalignedAtomic(void* ucontext) {
